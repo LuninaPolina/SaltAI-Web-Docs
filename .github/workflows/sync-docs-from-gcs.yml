@@ -1,0 +1,297 @@
+name: Sync Docs from GCS
+
+on:
+  # Weekly schedule - every Monday at 03:00 UTC
+  schedule:
+    - cron: '0 3 * * 1'
+
+  # Manual trigger
+  workflow_dispatch:
+
+permissions:
+  id-token: write      # Required for OIDC authentication
+  contents: write      # Required for git operations
+  pull-requests: write # Required for creating/updating PRs
+
+env:
+  BUCKET_NAME: saltai_saltdev
+  BUCKET_PREFIX: super_intelligence/nodes_documentation
+  DOCS_DIR: 'docs/nodes'
+
+jobs:
+  sync-docs:
+    runs-on: ubuntu-latest
+    # Only run on the main repository, not forks
+    # if: github.repository == 'get-salt-AI/SaltAI-Web-Docs'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for proper git operations
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install google-cloud-storage
+
+      # Authenticate to GCP using OIDC (Workload Identity Federation)
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDP }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set branch name with current date
+        id: config
+        run: |
+          CURRENT_DATE=$(date -u +"%Y-%m-%d")
+          BRANCH_NAME="auto/docs-update-${CURRENT_DATE}"
+          echo "branch_name=$BRANCH_NAME" >> $GITHUB_OUTPUT
+          echo "Using branch: $BRANCH_NAME"
+          echo "Bucket: ${{ env.BUCKET_NAME }}"
+          echo "Prefix: ${{ env.BUCKET_PREFIX }}"
+
+      - name: Build markdown documentation from GCS
+        run: |
+          python scripts/build_docs.py "${{ env.BUCKET_NAME }}" "${{ env.BUCKET_PREFIX }}" "${{ env.DOCS_DIR }}"
+
+      - name: Update mkdocs.yml navigation
+        run: |
+          python scripts/update_mkdocs_nav.py "${{ env.DOCS_DIR }}"
+
+      - name: Calculate statistics from git diff
+        id: stats
+        run: |
+          git add -A
+
+          # Check if there are any changes
+          if git diff --staged --quiet; then
+            echo "No changes detected"
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "total=0" >> $GITHUB_OUTPUT
+            echo "added=0" >> $GITHUB_OUTPUT
+            echo "updated=0" >> $GITHUB_OUTPUT
+            echo "removed=0" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+
+          echo "has_changes=true" >> $GITHUB_OUTPUT
+
+          # Get diff stat for the entire nodes directory (md + images)
+          # Track nodes by their base name (node changes if either .md or .png changes)
+
+          # Get all changed .md files
+          MD_ADDED=$(git diff --staged --diff-filter=A --name-only -- '${{ env.DOCS_DIR }}/md/' | grep '\.md$' || true)
+          MD_MODIFIED=$(git diff --staged --diff-filter=M --name-only -- '${{ env.DOCS_DIR }}/md/' | grep '\.md$' || true)
+          MD_DELETED=$(git diff --staged --diff-filter=D --name-only -- '${{ env.DOCS_DIR }}/md/' | grep '\.md$' || true)
+
+          # Extract unique node names (filename without .md)
+          ADDED_NODES=$(echo "$MD_ADDED" | sed 's|.*/||; s|\.md$||' | sort -u)
+          MODIFIED_NODES=$(echo "$MD_MODIFIED" | sed 's|.*/||; s|\.md$||' | sort -u)
+          DELETED_NODES=$(echo "$MD_DELETED" | sed 's|.*/||; s|\.md$||' | sort -u)
+
+          # Also check for image changes and merge with md changes
+          IMG_CHANGED=$(git diff --staged --diff-filter=AM --name-only -- '${{ env.DOCS_DIR }}/images/' | grep '\.png$' | sed 's|.*/||; s|\.png$||' | sort -u || true)
+
+          # Merge image changes into modified nodes (if md exists, otherwise into added)
+          for node in $IMG_CHANGED; do
+            if echo "$ADDED_NODES" | grep -q "^${node}$"; then
+              continue  # Already in added
+            elif echo "$MODIFIED_NODES" | grep -q "^${node}$"; then
+              continue  # Already in modified
+            else
+              # Check if this is a new node or existing
+              if [ -n "$MD_ADDED" ] && echo "$MD_ADDED" | grep -q "${node}.md"; then
+                continue  # Part of added
+              else
+                MODIFIED_NODES="${MODIFIED_NODES}"$'\n'"${node}"
+              fi
+            fi
+          done
+
+          # Count unique nodes
+          ADDED=$(echo "$ADDED_NODES" | grep -v '^$' | wc -l)
+          MODIFIED=$(echo "$MODIFIED_NODES" | grep -v '^$' | wc -l)
+          DELETED=$(echo "$DELETED_NODES" | grep -v '^$' | wc -l)
+
+          # Total is current nodes (added + modified)
+          TOTAL=$((ADDED + MODIFIED))
+
+          echo "added=$ADDED" >> $GITHUB_OUTPUT
+          echo "updated=$MODIFIED" >> $GITHUB_OUTPUT
+          echo "removed=$DELETED" >> $GITHUB_OUTPUT
+          echo "total=$TOTAL" >> $GITHUB_OUTPUT
+
+          echo "📊 Statistics:"
+          echo "   Total: $TOTAL"
+          echo "   Added: $ADDED"
+          echo "   Modified: $MODIFIED"
+          echo "   Deleted: $DELETED"
+
+      - name: Check for changes
+        id: check_changes
+        run: |
+          if [ "${{ steps.stats.outputs.has_changes }}" = "true" ]; then
+            echo "Changes detected"
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+
+            # Show what changed
+            echo "Changed files:"
+            git diff --staged --name-only
+          else
+            echo "No changes detected"
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Configure git
+        if: steps.check_changes.outputs.has_changes == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Create or update branch
+        if: steps.check_changes.outputs.has_changes == 'true'
+        run: |
+          BRANCH="${{ steps.config.outputs.branch_name }}"
+
+          # Check if branch exists remotely
+          if git ls-remote --heads origin "$BRANCH" | grep -q "$BRANCH"; then
+            echo "Branch $BRANCH exists, checking out"
+            git fetch origin "$BRANCH"
+            git checkout "$BRANCH"
+            git merge --strategy-option=theirs origin/main -m "Merge latest from main"
+          else
+            echo "Creating new branch $BRANCH"
+            git checkout -b "$BRANCH"
+          fi
+
+      - name: Commit changes
+        if: steps.check_changes.outputs.has_changes == 'true'
+        run: |
+          git add -A
+
+          # Create commit message
+          TIMESTAMP=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          cat << EOF > /tmp/commit_msg.txt
+          docs: Update documentation from GCS
+
+          Automated sync from GCS bucket on $TIMESTAMP
+
+          - Bucket: ${{ env.BUCKET_NAME }}
+          - Prefix: ${{ env.BUCKET_PREFIX }}
+          - Trigger: ${{ github.event_name }}
+          EOF
+
+          git commit -F /tmp/commit_msg.txt
+          git push -f origin "${{ steps.config.outputs.branch_name }}"
+
+      - name: Create or update pull request
+        if: steps.check_changes.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BRANCH="${{ steps.config.outputs.branch_name }}"
+
+          # Get statistics from git diff calculation
+          TOTAL="${{ steps.stats.outputs.total }}"
+          ADDED="${{ steps.stats.outputs.added }}"
+          UPDATED="${{ steps.stats.outputs.updated }}"
+          REMOVED="${{ steps.stats.outputs.removed }}"
+
+          # Check if PR already exists
+          PR_NUMBER=$(gh pr list --head "$BRANCH" --base main --json number --jq '.[0].number')
+
+          if [ -z "$PR_NUMBER" ] || [ "$PR_NUMBER" = "null" ]; then
+            echo "Creating new pull request"
+            gh pr create \
+              --title "docs: Automated documentation update from GCS ($(date -u +"%Y-%m-%d"))" \
+              --body "$(cat << EOF
+          ## 📚 Automated Documentation Sync
+
+          This PR contains documentation updates automatically synced from GCS.
+
+          ### 📊 Summary
+          | Metric | Count |
+          |--------|-------|
+          | **Total Nodes** | $TOTAL |
+          | ✅ **Added** | $ADDED |
+          | 🔄 **Updated** | $UPDATED |
+          | ❌ **Removed** | $REMOVED |
+
+          ### 🔧 Details
+          - **Bucket**: \`${{ env.BUCKET_NAME }}\`
+          - **Prefix**: \`${{ env.BUCKET_PREFIX }}\`
+          - **Trigger**: ${{ github.event_name }}
+          - **Timestamp**: $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          - **Branch**: \`$BRANCH\`
+
+          ### 📝 Changes
+          - Node documentation files in \`docs/nodes/md/\`
+          - Node preview images in \`docs/nodes/images/\`
+          - Updated navigation in \`mkdocs.yml\`
+
+          ---
+          🤖 This PR was automatically created by the \`sync-docs-from-gcs\` workflow.
+
+          **Merge settings**: Squash commits enabled, branch will be auto-deleted after merge.
+          EOF
+          )" \
+              --base main \
+              --head "$BRANCH" \
+              --label "automated" \
+              --label "docs"
+
+            echo "Pull request created successfully"
+          else
+            echo "Pull request #$PR_NUMBER already exists, updating"
+            gh pr edit "$PR_NUMBER" \
+              --body "$(cat << EOF
+          ## 📚 Automated Documentation Sync
+
+          This PR contains documentation updates automatically synced from GCS.
+
+          ### 📊 Summary
+          | Metric | Count |
+          |--------|-------|
+          | **Total Nodes** | $TOTAL |
+          | ✅ **Added** | $ADDED |
+          | 🔄 **Updated** | $UPDATED |
+          | ❌ **Removed** | $REMOVED |
+
+          ### 🔧 Details
+          - **Bucket**: \`${{ env.BUCKET_NAME }}\`
+          - **Prefix**: \`${{ env.BUCKET_PREFIX }}\`
+          - **Trigger**: ${{ github.event_name }}
+          - **Last Update**: $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+          - **Branch**: \`$BRANCH\`
+
+          ### 📝 Changes
+          - Node documentation files in \`docs/nodes/md/\`
+          - Node preview images in \`docs/nodes/images/\`
+          - Updated navigation in \`mkdocs.yml\`
+
+          ---
+          🤖 This PR was automatically updated by the \`sync-docs-from-gcs\` workflow.
+
+          **Merge settings**: Squash commits enabled, branch will be auto-deleted after merge.
+          EOF
+          )"
+
+            echo "Pull request updated successfully"
+          fi
+
+      - name: No changes summary
+        if: steps.check_changes.outputs.has_changes == 'false'
+        run: |
+          echo "✅ No documentation changes detected - skipping commit and PR"
+          echo "The documentation is already up to date."
