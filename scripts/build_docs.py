@@ -140,7 +140,7 @@ def process_assets(bucket_name: str, prefix: str, output_dir: Path) -> None:
         node_path = '/'.join(path_parts[:-1])
 
         # Check if node should be shown in library
-        if node_name not in nodes_config or not nodes_config[node_name].get("show_in_library", False):
+        if node_name not in nodes_config or not nodes_config[node_name].get("show_in_library", False) or not nodes_config[node_name].get("active", False):
             continue
 
         # Download doc JSON
