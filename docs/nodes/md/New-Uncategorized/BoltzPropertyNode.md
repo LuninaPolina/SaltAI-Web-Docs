@@ -1,0 +1,33 @@
+# Boltz Property Builder
+
+Creates property specifications for Boltz YAML configurations. Currently supports affinity prediction by specifying which chain acts as the binder (typically a ligand chain). Outputs a property list that can be merged with sequences, constraints, and templates to request property predictions during Boltz runs.
+
+![Preview](../../images/previews/New-Uncategorized/BoltzPropertyNode.png)
+
+## Usage
+
+Use this node when you want Boltz to compute binding affinity. Provide the binder chain ID (e.g., the ligand chain) and leave property_type as 'affinity'. Connect its output to a BoltzListCombinerNode (if combining multiple items) and then into BoltzYAMLCombinerNode under the 'properties' input before running BoltzPredictNode or BoltzPartialDiffusionNode.
+
+## Inputs
+| Field     | Required  | Type | Description | Example |
+|-----------|-----------|------|-------------|---------|
+| property_type| True| ['affinity'] | Select the property to include. Only 'affinity' is supported. | affinity |
+| binder_chain| True| STRING | Chain ID of the binder (typically the ligand chain) used for affinity prediction. | L |
+
+## Outputs
+| Field      | Type | Description | Example |
+|------------|------|-------------|---------|
+| properties| * | A list of property objects ready to be included in a Boltz YAML (e.g., for affinity: [{"affinity": {"binder": "L"}}]). Connect to BoltzYAMLCombinerNode under 'properties'. | [{"affinity": {"binder": "L"}}] |
+
+## Important Notes
+- Only the 'affinity' property type is supported.
+- Binder chain ID is required and must correspond to a chain present in the sequences, typically a ligand chain.
+- Affinity prediction requires at least one ligand sequence in the YAML; BoltzPredictNode will error if properties include affinity without a ligand.
+- The node outputs a list of one property; use BoltzListCombinerNode to aggregate multiple properties if needed.
+- Use BoltzYAMLCombinerNode to assemble the final Boltz YAML from sequences, constraints, templates, and properties.
+
+## Troubleshooting
+- Error: 'Binder chain ID is required' – Provide a non-empty binder_chain value (e.g., 'L').
+- Error: 'Unsupported property type' – Only 'affinity' is valid; do not change property_type.
+- Error in BoltzPredictNode: 'Affinity prediction requires at least one ligand sequence' – Ensure your sequences include a ligand (e.g., from BoltzLigandSequenceNode) and the binder_chain matches its chain ID.
+- Affinity results missing – Confirm properties were connected to BoltzYAMLCombinerNode and the final boltz_yaml contains a 'properties' list with an affinity entry.

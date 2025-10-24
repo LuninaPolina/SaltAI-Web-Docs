@@ -1,0 +1,34 @@
+# Trigonometric Operation
+
+Applies common trigonometric and inverse trigonometric functions to a numeric input. Supports both degrees and radians, with optional automatic conversion. Includes domain checks for inverse functions and returns a single floating-point result.
+
+![Preview](../../images/previews/New-Uncategorized/SaltTrigonometricOperation.png)
+
+## Usage
+
+Use this node whenever you need trigonometric calculations inside a workflow, e.g., converting angles to sines/cosines, computing tangents, or retrieving angles from ratios via inverse functions. Set use_degrees to match your angle unit preference: degrees for typical UX-facing inputs, radians for math/geometry pipelines. Inverse functions can return results in degrees when requested.
+
+## Inputs
+| Field     | Required  | Type | Description | Example |
+|-----------|-----------|------|-------------|---------|
+| value| True| FLOAT | The input number. Interpreted as an angle for sin/cos/tan (degrees if use_degrees is true, otherwise radians). For asin/acos/atan, this is the ratio or numeric input to the inverse function. | 30.0 |
+| operation| True| CHOICE | The trigonometric operation to perform. | sin |
+| use_degrees| True| BOOLEAN | If true, angle inputs for sin/cos/tan are in degrees, and results of inverse functions (asin/acos/atan) are returned in degrees. If false, radians are used/returned. | True |
+
+## Outputs
+| Field      | Type | Description | Example |
+|------------|------|-------------|---------|
+| result| FLOAT | The numeric result of the selected trigonometric operation. | 0.5 |
+
+## Important Notes
+- For sin, cos, tan: when use_degrees is true, the input value is treated as degrees; when false, it is treated as radians.
+- For asin and acos: the valid input domain is [-1, 1]. Out-of-range inputs return 0.0.
+- When use_degrees is true, results of asin/acos/atan are returned in degrees; otherwise they are in radians.
+- Extreme inputs to tan (e.g., near odd multiples of 90 degrees or π/2 radians) can produce very large magnitudes.
+- If an unknown operation is selected or an error occurs, the node returns 0.0.
+
+## Troubleshooting
+- Result is 0.0 unexpectedly: Ensure the selected operation is one of sin, cos, tan, asin, acos, atan, sinh, cosh, tanh.
+- Result is 0.0 for asin/acos: Verify the input is within [-1, 1].
+- Unexpected magnitude for tan: Check for inputs near 90°, 270° (or π/2, 3π/2) and confirm the correct unit setting via use_degrees.
+- Units look incorrect: Toggle use_degrees to match your intended input/output units (degrees vs radians).
