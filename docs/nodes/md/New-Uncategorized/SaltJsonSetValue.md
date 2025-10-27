@@ -1,0 +1,37 @@
+# JSON: Set Value
+
+Sets a value inside JSON-like data using a dot-separated key path. Accepts dicts, lists, or JSON strings, and can create intermediate objects/arrays as needed to place the value at the target path.
+
+<img src="../../images/previews/New-Uncategorized/SaltJsonSetValue.png" alt="Preview" style="max-width: 800px; width: 100%;" />
+
+## Usage
+
+Use this node to update or insert a value at a specific location inside nested JSON structures. Common in workflows that enrich API responses, build configuration objects, or prepare structured prompts. Provide the data, the target path (e.g., user.profile.name or items.0.title), and the value to set; the node returns the updated JSON data.
+
+## Inputs
+| Field     | Required  | Type | Description | Example |
+|-----------|-----------|------|-------------|---------|
+| json_data| True| WILDCARD | The JSON data to modify. Can be a Python dict/list or a JSON string representing such data. | {"user": {"name": "Alice"}, "items": []} |
+| key_path| True| STRING | Dot-separated path indicating where to set the value. Supports object keys and list indices (numeric segments) for arrays. | user.profile.bio |
+| value| True| WILDCARD | The value to set at the specified path. Can be any JSON-serializable value. | Senior Developer |
+
+## Outputs
+| Field      | Type | Description | Example |
+|------------|------|-------------|---------|
+| updated_data| WILDCARD | The input JSON data with the value set at the specified path. | {"user": {"name": "Alice", "profile": {"bio": "Senior Developer"}}, "items": []} |
+
+## Important Notes
+- If json_data is a string, it is parsed as JSON before modification.
+- If key_path is empty, the node returns the value itself (effectively replacing the entire data).
+- Intermediate objects/arrays are created as needed along the path.
+- For array navigation, numeric path segments are treated as indices. Arrays are grown with placeholders to reach the index.
+- If a list index segment is not a valid integer, the operation is skipped and the original json_data is returned.
+- On errors, the node returns the original json_data without changes.
+- WILDCARD typing allows passing through any JSON-compatible type for both input and value.
+
+## Troubleshooting
+- Updated data did not change: Verify key_path segments are correct. Non-integer segments used for lists will prevent updates.
+- Got original data back: This can occur if the path is incompatible with the current structure (e.g., trying to index into a non-list). Adjust the path or ensure the structure matches.
+- Parse errors with string input: Ensure json_data is valid JSON when provided as a string.
+- Unexpected full replacement: An empty key_path returns the value itself. Set a non-empty path to update within the structure.
+- Array index issues: Ensure indices exist or allow the node to extend arrays by using numeric indices; avoid negative or non-numeric indices.

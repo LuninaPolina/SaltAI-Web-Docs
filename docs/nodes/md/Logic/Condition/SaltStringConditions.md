@@ -1,0 +1,37 @@
+# String Condition
+
+Evaluates a boolean condition between two strings using equality, inequality, substring search, regex match, begins-with, or ends-with. A case sensitivity toggle can be applied to normalize both inputs before evaluation. Returns a single boolean result.
+
+<img src="../../../images/previews/Logic/Condition/SaltStringConditions.png" alt="Preview" style="max-width: 800px; width: 100%;" />
+
+## Usage
+
+Use this node to branch logic based on string comparisons, such as checking if a value matches a pattern, contains a substring, or has a specific prefix/suffix. Commonly placed before conditional routing or to gate subsequent processing steps based on text content.
+
+## Inputs
+| Field     | Required  | Type | Description | Example |
+|-----------|-----------|------|-------------|---------|
+| a| True| STRING | First string to compare. | Hello World |
+| b| True| STRING | Second string or pattern to compare against. Used as the right-hand side for all operations. | hello |
+| operation| True| STRING (one of: 'a == b', 'a != b', 'a IN b', 'a MATCH REGEX(b)', 'a BEGINSWITH b', 'a ENDSWITH b') | Specifies the comparison to perform between a and b. | a IN b |
+| case_sensitive| True| BOOLEAN | If false, both a and b are lowercased before comparison (applies to all operations, including regex). | True |
+
+## Outputs
+| Field      | Type | Description | Example |
+|------------|------|-------------|---------|
+| result| BOOLEAN | True if the chosen condition evaluates to true; otherwise false. | False |
+
+## Important Notes
+- Case handling is applied by converting both a and b to lowercase when case_sensitive is False; this affects regex patterns as well.
+- Regex uses a MATCH (re.match) operation, which checks from the start of the string. It does not search the entire string unless your pattern accounts for it.
+- For 'a IN b', it checks whether string a is a substring of b.
+- 'a BEGINSWITH b' uses a.startswith(b) and 'a ENDSWITH b' uses a.endswith(b).
+- Invalid regex patterns return False and are ignored (a warning is logged).
+- If an unknown operation is provided or an unexpected error occurs, the node returns False.
+
+## Troubleshooting
+- Unexpected regex behavior: Remember this uses re.match (start-anchored). Use patterns like '.*' or specific anchors if you need full-string or anywhere matches, or adjust your pattern accordingly.
+- Case-insensitive regex not working as expected: case-insensitivity is implemented by lowercasing both a and b, not via regex flags. Adjust your pattern to the lowercased form or set case_sensitive to True and include inline flags like (?i) in your pattern.
+- Comparisons fail due to whitespace: Trim or normalize your strings before input if leading/trailing spaces are not intended.
+- Empty strings yield surprising results: Review semantics (e.g., '' IN b is always True). Ensure inputs are validated before comparison.
+- Invalid regex pattern: Correct the pattern in b; invalid patterns cause the result to be False.

@@ -1,0 +1,54 @@
+# RxTerms Information
+
+Retrieves RxTerms details from RxNorm for one or more RXCUI identifiers. It returns JSON-formatted strings containing the full RxTerms response and extracted fields such as full name, strength, route, and dose forms. Supports a single RXCUI or a JSON array of RXCUIs provided as a string.
+
+<img src="../../images/previews/New-Uncategorized/SaltAIRxTermsInfo.png" alt="Preview" style="max-width: 800px; width: 100%;" />
+
+## Usage
+
+Use this node when you need standardized RxTerms metadata for RxNorm concepts, e.g., to enrich medication entities with display name, strength, route, and dose form. Provide an RXCUI (or a JSON array string of multiple RXCUIs) to obtain per-RXCUI mappings for these fields, suitable for downstream parsing or UI display.
+
+## Inputs
+| Field     | Required  | Type | Description | Example |
+|-----------|-----------|------|-------------|---------|
+| rxcui| True| STRING | RxNorm Concept Unique Identifier. Accepts a single RXCUI (e.g., "313") or a JSON array string of RXCUIs (e.g., "[\"313\", \"1234\"]"). | 313 |
+
+## Outputs
+| Field      | Type | Description | Example |
+|------------|------|-------------|---------|
+| rxterms_info| STRING | JSON string mapping each input RXCUI to the full RxTerms API response for that RXCUI. | {
+  "313": {
+    "rxtermsProperties": {
+      "fullName": "Acetaminophen 325 MG Oral Tablet",
+      "strength": "325 MG",
+      "route": "ORAL",
+      "rxnormDoseForm": "Oral Tablet"
+    }
+  }
+} |
+| full_name| STRING | JSON string mapping RXCUI to its RxTerms fullName. | {
+  "313": "Acetaminophen 325 MG Oral Tablet"
+} |
+| strength| STRING | JSON string mapping RXCUI to its strength value from RxTerms. | {
+  "313": "325 MG"
+} |
+| route| STRING | JSON string mapping RXCUI to its administration route. | {
+  "313": "ORAL"
+} |
+| forms| STRING | JSON string mapping RXCUI to its RxNorm dose form. | {
+  "313": "Oral Tablet"
+} |
+
+## Important Notes
+- Inputs can be a single RXCUI or a JSON array string of RXCUIs; the node returns JSON strings mapping each RXCUI to values.
+- If an RXCUI is empty or an error occurs, that RXCUI will map to empty values, and on fatal errors all outputs may be "{}".
+- Outputs are JSON strings; parse them downstream if you need object structures.
+- The node relies on an external RxNorm/RxTerms service via RxNormAPI; service availability and network connectivity affect results.
+- Dose form is provided under the key rxnormDoseForm in the source and exposed as 'forms' output.
+
+## Troubleshooting
+- Invalid JSON array input: Ensure the rxcui input is either a plain RXCUI like "313" or a properly escaped JSON array string such as "[\"313\", \"1234\"]".
+- Empty outputs ("{}"): This indicates an exception occurred; verify network connectivity and service availability, and check logs.
+- Missing fields for a specific RXCUI: The API may not return rxtermsProperties for that concept; confirm the RXCUI is valid in RxNorm.
+- Blank values for a given RXCUI: The node sets empty strings when errors occur per-RXCUI; re-run with valid RXCUIs and confirm API responses.
+- Unexpected formatting: Remember outputs are indented JSON strings; trim or parse as needed before consumption.
