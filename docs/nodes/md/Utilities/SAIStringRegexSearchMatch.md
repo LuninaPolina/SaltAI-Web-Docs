@@ -1,0 +1,36 @@
+# Regex Search and Match
+
+Searches an input string using a regular expression and returns all matches. It uses Python’s regex engine to find every occurrence of the pattern. If the pattern includes capturing groups, each match may return the captured groups rather than the full match.
+
+<img src="../../../images/previews/Utilities/SAIStringRegexSearchMatch.png" alt="Preview" style="max-width: 800px; width: 100%;" />
+
+## Usage
+
+Use this node when you need to extract substrings from text based on patterns (e.g., emails, dates, IDs, tokens). Connect a string source to text_input, provide a valid regex in regex_pattern, and pass the resulting list to downstream nodes for further processing or display.
+
+## Inputs
+| Field     | Required  | Type | Description | Example |
+|-----------|-----------|------|-------------|---------|
+| text_input| True| STRING | The text to search for regex matches. | Contact us at support@example.com or sales@example.org. |
+| regex_pattern| True| STRING | A Python-compatible regular expression used to find matches. Inline flags like (?i) are supported. | \b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b |
+
+## Outputs
+| Field      | Type | Description | Example |
+|------------|------|-------------|---------|
+| matches| LIST | A list of regex matches. If the pattern has no capturing groups, each item is the matched string. If the pattern has capturing groups, each item may be a tuple of captured groups. | ['support@example.com', 'sales@example.org'] |
+
+## Important Notes
+- If your regex includes capturing groups, re.findall returns the captured groups (tuples for multiple groups) rather than the full matched text. Use non-capturing groups (?:...) or wrap the whole pattern in a single capturing group if needed.
+- The node does not set regex flags automatically. Use inline flags like (?i) for case-insensitive, (?m) for multiline, or (?s) to let '.' match newlines.
+- An invalid regex pattern will raise an error; validate and escape characters (use double backslashes in JSON) as needed.
+- Performance depends on pattern complexity and input size; very complex patterns on very large text may be slow.
+
+## Troubleshooting
+- No matches returned: Verify the pattern is correct for the input text and consider case sensitivity (add (?i) if needed).
+- Unexpected tuples in output: Remove capturing groups or convert them to non-capturing groups (?:...) if you want full match strings.
+- Regex error ('bad escape' or 'missing ):'): Escape backslashes properly and ensure the pattern is syntactically valid.
+- Matches stop at line breaks: Add (?s) to allow '.' to match newlines, or adjust your pattern to account for newlines.
+
+## Example Pipelines
+<img src="../../../images/assets/Utilities/SAIStringRegexSearchMatch/Example.png" alt="Example" style="max-width: 600px; width: 100%;" />
+

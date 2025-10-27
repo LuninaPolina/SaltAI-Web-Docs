@@ -1,0 +1,33 @@
+# CIF To PDB
+
+Converts macromolecular CIF (mmCIF) structures into PDB format using BioPython. Accepts a dictionary of named CIF contents and returns a dictionary of PDB strings, preserving the original keys. Skips empty inputs and raises clear errors if parsing or conversion fails.
+
+<img src="../../../images/previews/New-Uncategorized/CIFToPDBNode.png" alt="Preview" style="max-width: 800px; width: 100%;" />
+
+## Usage
+
+Use this node when you have structures in mmCIF format and need PDB outputs for tools or workflows that expect PDB. Typical usage: feed CIF dictionaries produced upstream or loaded externally, convert them here, then pass the PDB results to visualization, sequence extraction, or design nodes.
+
+## Inputs
+| Field     | Required  | Type | Description | Example |
+|-----------|-----------|------|-------------|---------|
+| cif| True| CIF | Dictionary mapping structure IDs to CIF text content. Each value must be a valid mmCIF string. | {"structure_A": "data_struct\n_loop_... (mmCIF content) ..."} |
+
+## Outputs
+| Field      | Type | Description | Example |
+|------------|------|-------------|---------|
+| structure.pdb| PDB | Dictionary mapping the same input keys to converted PDB text content. Includes Salt metadata for downstream saving/export. | {"structure_A": "HEADER ...\nATOM ...\nEND"} |
+
+## Important Notes
+- Ensure the input is a non-empty dictionary of {name: cif_string}; otherwise the node raises an error.
+- Each CIF string must be valid mmCIF text. Malformed or empty content will be skipped or cause a conversion error.
+- Output keys mirror input keys, enabling easy alignment with upstream data labeling.
+- Conversion uses BioPython (MMCIFParser -> PDBIO). Some mmCIF-specific annotations may not carry over to PDB.
+- If all entries are empty or invalid, the node raises an error indicating no structures could be converted.
+
+## Troubleshooting
+- Error: "CIF input must be a non-empty dictionary" — Pass a dict, not a single string. Example: {"id": "<cif text>"}.
+- Error: "Failed to convert CIF '<name>' to PDB: ..." — Verify the CIF text is valid mmCIF. Try validating or re-exporting the file.
+- Issue: Empty output or missing keys — Check for empty string values in the input; empty CIF entries are skipped.
+- Error: "No CIF structures could be converted to PDB" — All entries failed or were empty. Provide at least one valid CIF string.
+- Unexpected structural differences — PDB format may omit mmCIF-specific metadata. If metadata fidelity is critical, prefer staying in mmCIF or verify post-conversion.
